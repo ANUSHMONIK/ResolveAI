@@ -41,18 +41,31 @@ support, automated ticket management, and incident escalation.
 
 ## Architecture
 
-```mermaid
-flowchart TD
-    A[Phone Caller] --> B[Twilio ConversationRelay]
-    B --> C[FastAPI WebSocket Server]
-    C --> D[Conversation Agent]
-    D --> E[Gemini Issue Classification]
-    D --> F[Troubleshooting]
-    D --> G[Ticket Management]
-    G --> H[(SQLite Database)]
-    H --> I[Incident Escalation]
-    H --> J[Admin Dashboard]
-    J --> H
+```text
+Phone Caller
+     |
+     v
+Twilio ConversationRelay
+     |
+     v
+FastAPI WebSocket Server
+     |
+     v
+Conversation Agent
+     |
+     +--> Google Gemini - Issue Classification
+     |
+     +--> Troubleshooting Guidance
+     |
+     +--> Ticket Management
+              |
+              +--> Incident Escalation
+              |
+              v
+         SQLite Database
+              ^
+              |
+         Admin Dashboard
 ```
 
 ## Intelligent Incident Escalation
