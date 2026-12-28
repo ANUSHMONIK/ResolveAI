@@ -1,10 +1,16 @@
-import sqlite3
+
 import secrets
 
 from fastapi import FastAPI, Form, HTTPException
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from html import escape
+
+from database import (
+    list_tickets,
+    resolve_ticket as resolve_database_ticket,
+    get_backend
+)
 
 app = FastAPI()
 
@@ -143,21 +149,7 @@ button:hover { background: #1d4ed8; }
 @app.get("/", response_class=HTMLResponse)
 def dashboard():
 
-    conn = sqlite3.connect("resolveai.db")
-
-    tickets = conn.execute("""
-        SELECT ticket_id, issue, status, category, priority
-        FROM tickets
-        ORDER BY
-            CASE
-                WHEN status = 'Open' AND priority = 'High' THEN 0
-                WHEN status = 'Open' THEN 1
-                ELSE 2
-            END,
-            rowid DESC
-    """).fetchall()
-
-    conn.close()
+    tickets = list_tickets()
 
     total = len(tickets)
 
@@ -172,6 +164,12 @@ def dashboard():
     high = sum(
         1 for t in tickets
         if t[4] == "High" and t[2] == "Open"
+    )
+
+    backend = (
+        "Cloud PostgreSQL"
+        if get_backend() == "postgres"
+        else "Local SQLite"
     )
 
     alert = ""
@@ -198,7 +196,7 @@ def dashboard():
             "high" if ticket[4] == "High" else "normal"
         )
 
-        category = ticket[3].upper()
+        category = (ticket[3] or "unknown").upper()
 
         if category == "UNKNOWN":
             category = "Unclassified"
@@ -219,16 +217,16 @@ def dashboard():
         rows += f"""
         <tr>
             <td>{escape(ticket[0])}</td>
-            <td>{escape(ticket[1])}</td>
+            <td>{escape(ticket[1] or "")}</td>
             <td>{escape(category)}</td>
             <td>
                 <span class="badge {priority_class}">
-                    {escape(ticket[4])}
+                    {escape(ticket[4] or "Normal")}
                 </span>
             </td>
             <td>
                 <span class="badge {status_class}">
-                    {escape(ticket[2])}
+                    {escape(ticket[2] or "Unknown")}
                 </span>
             </td>
             <td>{action}</td>
@@ -251,6 +249,7 @@ def dashboard():
         <header>
             <h1>ResolveAI</h1>
             <p>Intelligent IT Service Desk</p>
+            <small>Database: {backend}</small>
         </header>
 
         <main>
@@ -321,14 +320,10 @@ def resolve_ticket(
 
         raise HTTPException(status_code=403)
 
-    conn = sqlite3.connect("resolveai.db")
-
-    conn.execute(
-        "UPDATE tickets SET status = ? WHERE ticket_id = ?",
-        ("Resolved", ticket_id)
-    )
-
-    conn.commit()
-    conn.close()
+    if not resolve_database_ticket(ticket_id):
+        raise HTTPException(
+            status_code=404,
+            detail="Ticket not found"
+        )
 
     return RedirectResponse("/", status_code=303)
